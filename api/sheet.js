@@ -1,8 +1,8 @@
 export default async function handler(req, res) {
   const sheetId = "11tZmB2rW0udWs4-X7QxmxGKTtvQ1aN14";
   const urls = [
-    `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=Academic%20Calendar`,
     `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv`,
+    `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=Academic%20Calendar`,
   ];
 
   for (const url of urls) {
@@ -11,7 +11,8 @@ export default async function handler(req, res) {
       if (!upstream.ok) continue;
 
       const text = await upstream.text();
-      if (!/start/i.test(text) || !/title/i.test(text)) continue;
+      const header = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/)[0] || "";
+      if (!/^start\s*,\s*end\s*,\s*title/i.test(header)) continue;
 
       res.setHeader("Content-Type", "text/csv; charset=utf-8");
       res.setHeader("Cache-Control", "no-store, max-age=0");

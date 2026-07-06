@@ -2,8 +2,8 @@ const SHEET_ID = "11tZmB2rW0udWs4-X7QxmxGKTtvQ1aN14";
 const LIVE_CSV_URL = "/api/sheet";
 const SHEET_CSV_URLS = [
   LIVE_CSV_URL,
-  `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Academic%20Calendar`,
   `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv`,
+  `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Academic%20Calendar`,
 ];
 const LOCAL_CSV_URL = "schedule-data.csv";
 
