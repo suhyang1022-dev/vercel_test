@@ -70,6 +70,13 @@ body {
   color: var(--text-muted);
 }
 
+.data-source {
+  margin: 10px 0 0;
+  font-size: 0.84rem;
+  color: var(--primary);
+  font-weight: 600;
+}
+
 .topbar-actions {
   display: flex;
   gap: 10px;

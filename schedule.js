@@ -1,5 +1,10 @@
-const SHEET_CSV_URL =
-  "https://docs.google.com/spreadsheets/d/11tZmB2rW0udWs4-X7QxmxGKTtvQ1aN14/export?format=csv";
+const SHEET_ID = "11tZmB2rW0udWs4-X7QxmxGKTtvQ1aN14";
+const LIVE_CSV_URL = "/api/sheet";
+const SHEET_CSV_URLS = [
+  LIVE_CSV_URL,
+  `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Academic%20Calendar`,
+  `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv`,
+];
 const LOCAL_CSV_URL = "schedule-data.csv";
 
 const CATEGORY_META = {
@@ -32,6 +37,7 @@ let viewMonth;
 let selectedDate;
 let activeCategory = "all";
 let searchQuery = "";
+let dataSourceLabel = "불러오는 중…";
 
 const els = {
   statToday: document.getElementById("stat-today"),
@@ -51,6 +57,7 @@ const els = {
   prevMonth: document.getElementById("prev-month"),
   nextMonth: document.getElementById("next-month"),
   todayBtn: document.getElementById("today-btn"),
+  dataSource: document.getElementById("data-source"),
 };
 
 function parseDate(str) {
@@ -99,7 +106,7 @@ function durationDays(start, end) {
 }
 
 function parseCSV(text) {
-  const lines = text.trim().split(/\r?\n/);
+  const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   if (lines.length < 2) return [];
 
   const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
@@ -347,6 +354,11 @@ function renderTimeline() {
     .join("");
 }
 
+function renderDataSource() {
+  if (!els.dataSource) return;
+  els.dataSource.textContent = dataSourceLabel;
+}
+
 function renderAll() {
   applyFilters();
   renderStats();
@@ -354,34 +366,67 @@ function renderAll() {
   renderDayList();
   renderUpcoming();
   renderTimeline();
+  renderDataSource();
 }
 
-async function loadEventsFromText(text) {
+async function fetchCSVSource(url, label) {
+  const fetchUrl = url.startsWith("http")
+    ? `${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`
+    : `${url}?t=${Date.now()}`;
+
+  const res = await fetch(fetchUrl, { cache: "no-store" });
+  if (!res.ok) return null;
+
+  const text = await res.text();
+  const parsed = parseCSV(text);
+  if (!parsed.length) return null;
+
+  return { events: parsed, label };
+}
+
+async function loadEventsFromText(text, label = "업로드한 CSV") {
   const parsed = parseCSV(text);
   allEvents = enrichEvents(parsed.length ? parsed : FALLBACK_EVENTS);
+  dataSourceLabel = parsed.length
+    ? `${label} · ${formatSyncTime()} · ${parsed.length}건`
+    : `기본 데이터 · ${FALLBACK_EVENTS.length}건`;
   renderAll();
 }
 
-async function loadEvents() {
-  const sources = [LOCAL_CSV_URL, SHEET_CSV_URL];
+function formatSyncTime() {
+  return new Date().toLocaleString("ko-KR", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
-  for (const url of sources) {
+async function loadEvents() {
+  dataSourceLabel = "Google 스프레드시트에서 불러오는 중…";
+  renderDataSource();
+
+  const sourcePlan = [
+    ...SHEET_CSV_URLS.map((url) => ({ url, label: "Google 스프레드시트 실시간" })),
+    { url: LOCAL_CSV_URL, label: "로컬 CSV (백업)" },
+  ];
+
+  for (const { url, label } of sourcePlan) {
     try {
-      const res = await fetch(url);
-      if (!res.ok) continue;
-      const text = await res.text();
-      const parsed = parseCSV(text);
-      if (parsed.length) {
-        allEvents = enrichEvents(parsed);
-        renderAll();
-        return;
-      }
+      const result = await fetchCSVSource(url, label);
+      if (!result) continue;
+
+      allEvents = enrichEvents(result.events);
+      dataSourceLabel = `${label} · ${formatSyncTime()} · ${result.events.length}건`;
+      renderAll();
+      return;
     } catch {
       /* try next source */
     }
   }
 
   allEvents = enrichEvents(FALLBACK_EVENTS);
+  dataSourceLabel = `스프레드시트 연결 실패 · 기본 데이터 ${FALLBACK_EVENTS.length}건`;
   renderAll();
 }
 
@@ -418,7 +463,12 @@ function initControls() {
     renderAll();
   });
 
-  els.reloadBtn.addEventListener("click", loadEvents);
+  els.reloadBtn.addEventListener("click", () => {
+    els.reloadBtn.disabled = true;
+    loadEvents().finally(() => {
+      els.reloadBtn.disabled = false;
+    });
+  });
 
   els.csvUpload.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
